@@ -10,7 +10,11 @@ import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.enchantment.PrepareItemEnchantEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.inventory.PrepareAnvilEvent;
+import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -194,24 +198,75 @@ public class RingEffects implements Listener {
     }
 
     // =========================================================================
-    // Active effects — right-click dispatch
+    // Ring protection — prevent vanilla usage of ring/ingredient items
     // =========================================================================
 
+    /**
+     * Cancels ALL vanilla interactions when holding a ring or ingredient block.
+     * This prevents REDSTONE-based rings being placed as dust, coal being used, etc.
+     * The active skill logic runs after the cancel so our custom handling still fires.
+     */
     @EventHandler
     public void onPlayerInteract(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) return;
+
+        Player    player  = event.getPlayer();
+        ItemStack hand    = player.getInventory().getItemInMainHand();
+        String    typeKey = plugin.getRingTypeKey(hand);
+
+        // Cancel vanilla usage for ANY ring or ingredient item (block placement,
+        // eating, item use, etc.)
+        if (typeKey != null) {
+            event.setCancelled(true);
+        }
+
+        // Only dispatch active skill on right-click
         if (event.getAction() != Action.RIGHT_CLICK_AIR
                 && event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
+        if (typeKey == null) return;
 
-        Player    player = event.getPlayer();
-        ItemStack hand   = player.getInventory().getItemInMainHand();
-        String    key    = plugin.getRingTypeKey(hand);
-        if (key == null) return;
-
-        RingType type = RingType.fromKey(key);
-        if (type == null) return;
+        RingType type = RingType.fromKey(typeKey);
+        if (type == null) return; // ingredient block — no active skill assigned
 
         activateRing(player, type);
+    }
+
+    /** Safety net: prevent placing ingredient blocks (DIAMOND_BLOCK etc.) in the world. */
+    @EventHandler(ignoreCancelled = true)
+    public void onBlockPlace(BlockPlaceEvent event) {
+        if (plugin.getRingTypeKey(event.getItemInHand()) != null) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Prevents rings/ingredients from being used as crafting table ingredients. */
+    @EventHandler
+    public void onPrepareItemCraft(PrepareItemCraftEvent event) {
+        for (ItemStack item : event.getInventory().getMatrix()) {
+            if (item != null && plugin.getRingTypeKey(item) != null) {
+                event.getInventory().setResult(new ItemStack(Material.AIR));
+                return;
+            }
+        }
+    }
+
+    /** Prevents rings/ingredients from being renamed or combined in an anvil. */
+    @EventHandler
+    public void onPrepareAnvil(PrepareAnvilEvent event) {
+        ItemStack left  = event.getInventory().getItem(0);
+        ItemStack right = event.getInventory().getItem(1);
+        if ((left  != null && plugin.getRingTypeKey(left)  != null)
+         || (right != null && plugin.getRingTypeKey(right) != null)) {
+            event.setResult(new ItemStack(Material.AIR));
+        }
+    }
+
+    /** Prevents rings/ingredients from being enchanted at an enchanting table. */
+    @EventHandler
+    public void onPrepareEnchant(PrepareItemEnchantEvent event) {
+        if (plugin.getRingTypeKey(event.getItem()) != null) {
+            event.setCancelled(true);
+        }
     }
 
     private void activateRing(Player player, RingType type) {
