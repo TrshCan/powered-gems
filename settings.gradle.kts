@@ -1,1 +1,1 @@
-rootProject.name = "powered-gems"
+rootProject.name = "power-rings"

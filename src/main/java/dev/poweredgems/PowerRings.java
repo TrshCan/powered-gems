@@ -118,10 +118,10 @@ public final class PowerRings extends JavaPlugin implements Listener {
         ItemStack item = new ItemStack(Material.REDSTONE, amount);
         ItemMeta  meta = item.getItemMeta();
 
-        // Plain text — no color, italic suppressed
+        // Plain text — no color, italic left as default (matches anvil-rename format
+        // required by the resource pack's custom_name model selector)
         meta.displayName(
             Component.text("Ruby Silver Ring")
-                .decoration(TextDecoration.ITALIC, false)
         );
         meta.lore(List.of(
             Component.text("Passive: Speed II")
@@ -150,7 +150,6 @@ public final class PowerRings extends JavaPlugin implements Listener {
 
         meta.displayName(
             Component.text("Ruby Golden Ring")
-                .decoration(TextDecoration.ITALIC, false)
         );
         meta.lore(List.of(
             Component.text("Passive: Resistance I")
