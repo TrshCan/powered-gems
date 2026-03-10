@@ -13,23 +13,22 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * Handles the /pg (alias /poweredgems) command.
+ * Handles /pg (alias /poweredgems, /powerrings).
  *
- * <p>Subcommands (all require {@code poweredgems.admin}):
+ * <p>Subcommands (require {@code poweredgems.admin}):
  * <ul>
- *   <li>{@code /pg reload} — reload config.yml and re-register recipes</li>
- *   <li>{@code /pg give <player> <gem_id> [amount]} — give a configured gem</li>
+ *   <li>{@code /pg give <player> <ring_id> [amount]}</li>
  * </ul>
  */
 @SuppressWarnings("UnstableApiUsage")
 public class PgCommand implements BasicCommand {
 
     private static final MiniMessage MM     = MiniMessage.miniMessage();
-    private static final String      PREFIX = "<gold>PoweredGems <gray>» <white>";
+    private static final String      PREFIX = "<gold>Power Rings <gray>» <white>";
 
-    private final PoweredGems plugin;
+    private final PowerRings plugin;
 
-    public PgCommand(PoweredGems plugin) {
+    public PgCommand(PowerRings plugin) {
         this.plugin = plugin;
     }
 
@@ -52,29 +51,22 @@ public class PgCommand implements BasicCommand {
         }
 
         switch (args[0].toLowerCase()) {
-            case "reload" -> handleReload(sender);
-            case "give"   -> handleGive(sender, args);
-            default       -> sendUsage(sender);
+            case "give" -> handleGive(sender, args);
+            default     -> sendUsage(sender);
         }
     }
 
     // -------------------------------------------------------------------------
-    // Subcommand handlers
+    // /pg give <player> <ring_id> [amount]
     // -------------------------------------------------------------------------
-
-    private void handleReload(CommandSender sender) {
-        plugin.reloadGems();
-        sender.sendMessage(MM.deserialize(PREFIX + "<green>Config and Recipes reloaded!"));
-    }
 
     private void handleGive(CommandSender sender, String[] args) {
         if (args.length < 3) {
             sender.sendMessage(MM.deserialize(PREFIX
-                    + "<red>Usage: <white>/pg give <player> <gem_id> [amount]"));
+                    + "<red>Usage: <white>/pg give <player> <ring_id> [amount]"));
             return;
         }
 
-        // Resolve target
         Player target = Bukkit.getPlayer(args[1]);
         if (target == null) {
             sender.sendMessage(MM.deserialize(PREFIX
@@ -82,37 +74,33 @@ public class PgCommand implements BasicCommand {
             return;
         }
 
-        String gemId = args[2];
+        String ringId = args[2];
+        int    amount = 1;
 
-        // Optional amount (1–64)
-        int amount = 1;
         if (args.length >= 4) {
             try {
                 amount = Math.max(1, Math.min(64, Integer.parseInt(args[3])));
             } catch (NumberFormatException e) {
                 sender.sendMessage(MM.deserialize(PREFIX
-                        + "<red>Invalid amount. Must be a number between 1 and 64."));
+                        + "<red>Invalid amount — must be a number between 1 and 64."));
                 return;
             }
         }
 
-        // Build item from config
-        ItemStack gem = plugin.createGemItemFromConfig(gemId, amount);
-        if (gem == null) {
+        ItemStack ring = plugin.createRingItem(ringId, amount);
+        if (ring == null) {
             sender.sendMessage(MM.deserialize(PREFIX
-                    + "<red>Unknown gem ID: <white>" + gemId
-                    + "<red>. Check config.yml for valid gem keys."));
+                    + "<red>Unknown ring ID: <white>" + ringId
+                    + " <red>Valid IDs: <white>"
+                    + String.join(", ", plugin.getRingIds())));
             return;
         }
 
-        // Give item
-        target.getInventory().addItem(gem);
-
-        target.sendMessage(MM.deserialize(
-                PREFIX + "<gold>Received gem!"));
-        sender.sendMessage(MM.deserialize(
-                PREFIX + "Gave <yellow>" + amount + "x <white>"
-                        + gemId + " <gray>to <yellow>" + target.getName()));
+        target.getInventory().addItem(ring);
+        target.sendMessage(MM.deserialize(PREFIX + "<gold>Received ring!"));
+        sender.sendMessage(MM.deserialize(PREFIX
+                + "Gave <yellow>" + amount + "x <white>" + ringId
+                + " <gray>to <yellow>" + target.getName()));
     }
 
     // -------------------------------------------------------------------------
@@ -125,23 +113,19 @@ public class PgCommand implements BasicCommand {
 
         if (!stack.getSender().hasPermission("poweredgems.admin")) return List.of();
 
-        // /pg <subcommand>
-        if (args.length == 1) {
-            return filterPrefix(List.of("reload", "give"), args[0]);
-        }
+        // /pg <sub>
+        if (args.length == 1) return filterPrefix(List.of("give"), args[0]);
 
         if ("give".equalsIgnoreCase(args[0])) {
             // /pg give <player>
             if (args.length == 2) {
                 return Bukkit.getOnlinePlayers().stream()
                         .map(Player::getName)
-                        .filter(name -> name.toLowerCase().startsWith(args[1].toLowerCase()))
+                        .filter(n -> n.toLowerCase().startsWith(args[1].toLowerCase()))
                         .toList();
             }
-            // /pg give <player> <gem_id>
-            if (args.length == 3) {
-                return filterPrefix(plugin.getGemIds(), args[2]);
-            }
+            // /pg give <player> <ring_id>
+            if (args.length == 3) return filterPrefix(plugin.getRingIds(), args[2]);
         }
 
         return List.of();
@@ -160,6 +144,6 @@ public class PgCommand implements BasicCommand {
 
     private void sendUsage(CommandSender sender) {
         sender.sendMessage(MM.deserialize(PREFIX
-                + "<yellow>Subcommands: <white>reload <gray>| <white>give <player> <gem_id> [amount]"));
+                + "<yellow>Usage: <white>/pg give <player> <ring_id> [amount]"));
     }
 }

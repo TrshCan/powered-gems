@@ -1,6 +1,6 @@
-name: PoweredGems
+name: PowerRings
 version: '1.0.0'
-main: dev.poweredgems.PoweredGems
+main: dev.poweredgems.PowerRings
 api-version: '1.21'
-description: A Paper plugin for powered gems.
+description: A Paper plugin for Power Rings.
 author: Lemoinie
