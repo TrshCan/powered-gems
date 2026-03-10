@@ -7,31 +7,46 @@ import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.*;
 import org.bukkit.entity.Player;
-import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.RecipeChoice;
 import org.bukkit.inventory.ShapedRecipe;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.potion.PotionEffect;
-import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
-public final class PowerRings extends JavaPlugin implements Listener {
+/**
+ * Power Rings — main plugin class.
+ *
+ * <p>Responsibilities:
+ * <ul>
+ *   <li>Plugin lifecycle (onLoad, onEnable, onDisable)</li>
+ *   <li>Item factories for all 3 ingredient blocks + 16 rings</li>
+ *   <li>Recipe registration (ingredient blocks only — ring recipes TBD)</li>
+ *   <li>Starting the 4-second passive effect tick</li>
+ *   <li>Registering {@link RingEffects} and (optionally) {@link AuraSkillsHook}</li>
+ * </ul>
+ */
+public final class PowerRings extends JavaPlugin {
 
     static final MiniMessage MM     = MiniMessage.miniMessage();
     static final String      PREFIX = "<gold>Power Rings <gray>» <white>";
 
-    /** PDC key stamped onto ring ItemStacks to identify their type. */
-    private NamespacedKey ringTypeKey;
+    /** PDC key stamped onto ring and ingredient ItemStacks. */
+    NamespacedKey ringTypeKey;
+    /** PDC key on Player: Sapphire Silver active XP boost expiry (ms timestamp). */
+    NamespacedKey sapphireSilverBoostKey;
+    /** PDC key on Player: Sapphire Golden active XP boost expiry (ms timestamp). */
+    NamespacedKey sapphireGoldenBoostKey;
 
-    // -------------------------------------------------------------------------
+    private RingEffects ringEffects;
+
+    // =========================================================================
     // Lifecycle
-    // -------------------------------------------------------------------------
+    // =========================================================================
 
     @Override
     @SuppressWarnings("UnstableApiUsage")
@@ -50,17 +65,29 @@ public final class PowerRings extends JavaPlugin implements Listener {
     public void onEnable() {
         getLogger().info("Power Rings enabling...");
 
-        ringTypeKey = new NamespacedKey(this, "ring_type");
+        ringTypeKey              = new NamespacedKey(this, "ring_type");
+        sapphireSilverBoostKey   = new NamespacedKey(this, "sapphire_silver_boost");
+        sapphireGoldenBoostKey   = new NamespacedKey(this, "sapphire_golden_boost");
+
+        ringEffects = new RingEffects(this);
+        getServer().getPluginManager().registerEvents(ringEffects, this);
+
+        // Optional AuraSkills integration
+        if (getServer().getPluginManager().isPluginEnabled("AuraSkills")) {
+            getServer().getPluginManager().registerEvents(new AuraSkillsHook(this), this);
+            getLogger().info("AuraSkills detected — Sapphire ring XP boost enabled.");
+        } else {
+            getLogger().info("AuraSkills not found — Sapphire ring XP boost disabled.");
+        }
 
         registerRecipes();
-        getServer().getPluginManager().registerEvents(this, this);
 
-        // Passive ring effect scan every 4 seconds (80 ticks)
+        // Passive ring scan every 4 seconds (80 ticks)
         new BukkitRunnable() {
-            @Override public void run() { applyPassiveEffects(); }
+            @Override public void run() { ringEffects.applyPassiveEffects(); }
         }.runTaskTimer(this, 0L, 80L);
 
-        getLogger().info("Power Rings enabled.");
+        getLogger().info("Power Rings enabled — " + RingType.values().length + " rings loaded.");
     }
 
     @Override
@@ -68,252 +95,279 @@ public final class PowerRings extends JavaPlugin implements Listener {
         getLogger().info("Power Rings disabled.");
     }
 
-    // -------------------------------------------------------------------------
-    // Item factories
-    // -------------------------------------------------------------------------
+    // =========================================================================
+    // Item factories — Ingredient blocks
+    // =========================================================================
 
-    /**
-     * Enchanted Diamond Block — the core corner ingredient for all rings.
-     * Gold name, glint override for the glow effect.
-     */
+    /** Enchanted Diamond Block — corner ingredient for all rings. */
     public ItemStack createEnchantedDiamondBlock() {
-        ItemStack item = new ItemStack(Material.DIAMOND_BLOCK);
-        ItemMeta  meta = item.getItemMeta();
-        meta.displayName(
-            Component.text("Enchanted Diamond Block")
-                .color(NamedTextColor.AQUA)
-                .decoration(TextDecoration.ITALIC, false)
-        );
-        meta.lore(List.of(
-            Component.text("Core ring ingredient")
-                .color(NamedTextColor.GRAY)
-                .decoration(TextDecoration.ITALIC, false)
-        ));
-        meta.setEnchantmentGlintOverride(true);
-        meta.getPersistentDataContainer()
-            .set(ringTypeKey, PersistentDataType.STRING, "enchanted_diamond_block");
-        item.setItemMeta(meta);
-        return item;
+        return makeMeta(new ItemStack(Material.DIAMOND_BLOCK), "enchanted_diamond_block",
+            Component.text("Enchanted Diamond Block").color(NamedTextColor.AQUA).decoration(TextDecoration.ITALIC, false),
+            Component.text("Core ring ingredient").color(NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
     }
 
     /** Enchanted Iron Block — side ingredient for Silver rings. */
     public ItemStack createEnchantedIronBlock() {
-        ItemStack item = new ItemStack(Material.IRON_BLOCK);
-        ItemMeta  meta = item.getItemMeta();
-        meta.displayName(
-            Component.text("Enchanted Iron Block")
-                .color(NamedTextColor.WHITE)
-                .decoration(TextDecoration.ITALIC, false)
-        );
-        meta.lore(List.of(
-            Component.text("Core ring ingredient")
-                .color(NamedTextColor.GRAY)
-                .decoration(TextDecoration.ITALIC, false)
-        ));
-        meta.setEnchantmentGlintOverride(true);
-        meta.getPersistentDataContainer()
-            .set(ringTypeKey, PersistentDataType.STRING, "enchanted_iron_block");
-        item.setItemMeta(meta);
-        return item;
+        return makeMeta(new ItemStack(Material.IRON_BLOCK), "enchanted_iron_block",
+            Component.text("Enchanted Iron Block").color(NamedTextColor.WHITE).decoration(TextDecoration.ITALIC, false),
+            Component.text("Core ring ingredient").color(NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
     }
 
     /** Enchanted Gold Block — side ingredient for Golden rings. */
     public ItemStack createEnchantedGoldBlock() {
-        ItemStack item = new ItemStack(Material.GOLD_BLOCK);
-        ItemMeta  meta = item.getItemMeta();
-        meta.displayName(
-            Component.text("Enchanted Gold Block")
-                .color(NamedTextColor.GOLD)
-                .decoration(TextDecoration.ITALIC, false)
-        );
-        meta.lore(List.of(
-            Component.text("Core ring ingredient")
-                .color(NamedTextColor.GRAY)
-                .decoration(TextDecoration.ITALIC, false)
-        ));
-        meta.setEnchantmentGlintOverride(true);
-        meta.getPersistentDataContainer()
-            .set(ringTypeKey, PersistentDataType.STRING, "enchanted_gold_block");
-        item.setItemMeta(meta);
-        return item;
+        return makeMeta(new ItemStack(Material.GOLD_BLOCK), "enchanted_gold_block",
+            Component.text("Enchanted Gold Block").color(NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false),
+            Component.text("Core ring ingredient").color(NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
     }
 
-    /**
-     * Ruby Silver Ring — Speed I passive (no active skill).
-     * Name is plain/italic (no color) to match the resource pack custom_name selector.
-     */
-    public ItemStack createRubySilverRing(int amount) {
-        ItemStack item = new ItemStack(Material.REDSTONE, amount);
-        ItemMeta  meta = item.getItemMeta();
-        meta.displayName(Component.text("Ruby Silver Ring"));
-        meta.lore(List.of(
-            Component.text("Passive: Speed I")
-                .color(NamedTextColor.GRAY)
-                .decoration(TextDecoration.ITALIC, false)
-        ));
-        meta.getPersistentDataContainer()
-            .set(ringTypeKey, PersistentDataType.STRING, "ruby_silver_ring");
-        item.setItemMeta(meta);
-        return item;
+    // =========================================================================
+    // Item factories — Rings (all 16)
+    // =========================================================================
+
+    // ── Ruby ─────────────────────────────────────────────────────────────────
+    public ItemStack createRubySilverRing(int amt) {
+        return makeRing(RingType.RUBY_SILVER, amt,
+            "Passive: Speed I", "Active: Strength II + Speed II (30s)");
+    }
+    public ItemStack createRubyGoldenRing(int amt) {
+        return makeRing(RingType.RUBY_GOLDEN, amt,
+            "Passive: Strength I + Speed I", "Active: Bloodlust — Str IV + Spd III (20s, HP drain)");
     }
 
-    /**
-     * Ruby Golden Ring — Speed II passive (active skill to be added).
-     * Name is plain/italic (no color) to match the resource pack custom_name selector.
-     */
-    public ItemStack createRubyGoldenRing(int amount) {
-        ItemStack item = new ItemStack(Material.REDSTONE, amount);
-        ItemMeta  meta = item.getItemMeta();
-        meta.displayName(Component.text("Ruby Golden Ring"));
-        meta.lore(List.of(
-            Component.text("Passive: Speed II")
-                .color(NamedTextColor.GRAY)
-                .decoration(TextDecoration.ITALIC, false),
-            Component.text("Active skill coming soon...")
-                .color(NamedTextColor.YELLOW)
-                .decoration(TextDecoration.ITALIC, false)
-        ));
-        meta.getPersistentDataContainer()
-            .set(ringTypeKey, PersistentDataType.STRING, "ruby_golden_ring");
-        item.setItemMeta(meta);
-        return item;
+    // ── Diamond ───────────────────────────────────────────────────────────────
+    public ItemStack createDiamondSilverRing(int amt) {
+        return makeRing(RingType.DIAMOND_SILVER, amt,
+            "Passive: Resistance I", "Active: Absorption IV + Resistance II (20s)");
+    }
+    public ItemStack createDiamondGoldenRing(int amt) {
+        return makeRing(RingType.DIAMOND_GOLDEN, amt,
+            "Passive: Resistance II", "Active: Invulnerability (6s)");
     }
 
+    // ── Amethyst ──────────────────────────────────────────────────────────────
+    public ItemStack createAmethystSilverRing(int amt) {
+        return makeRing(RingType.AMETHYST_SILVER, amt,
+            "Passive: Night Vision", "Active: Levitation X (1s)");
+    }
+    public ItemStack createAmethystGoldenRing(int amt) {
+        return makeRing(RingType.AMETHYST_GOLDEN, amt,
+            "Passive: Slow Falling", "Active: Phase Shift (teleport 20 blocks)");
+    }
+
+    // ── Onyx ──────────────────────────────────────────────────────────────────
+    public ItemStack createOnyxSilverRing(int amt) {
+        return makeRing(RingType.ONYX_SILVER, amt,
+            "Passive: Haste I", "Active: Fire Resistance (30s)");
+    }
+    public ItemStack createOnyxGoldenRing(int amt) {
+        return makeRing(RingType.ONYX_GOLDEN, amt,
+            "Passive: Fire Resistance", "Active: Smite — lightning on nearby hostile mobs");
+    }
+
+    // ── Emerald ───────────────────────────────────────────────────────────────
+    public ItemStack createEmeraldSilverRing(int amt) {
+        return makeRing(RingType.EMERALD_SILVER, amt,
+            "Passive: Luck I", "Active: Hero of Village V (30s) + Luck V (2m)");
+    }
+    public ItemStack createEmeraldGoldenRing(int amt) {
+        return makeRing(RingType.EMERALD_GOLDEN, amt,
+            "Passive: Hero of Village I", "Active: Greed — refresh villager trades (50% off, 5s)");
+    }
+
+    // ── Sapphire ──────────────────────────────────────────────────────────────
+    public ItemStack createSapphireSilverRing(int amt) {
+        return makeRing(RingType.SAPPHIRE_SILVER, amt,
+            "Passive: Skill XP +5% (AuraSkills)", "Active: Skill XP +10% (15s)");
+    }
+    public ItemStack createSapphireGoldenRing(int amt) {
+        return makeRing(RingType.SAPPHIRE_GOLDEN, amt,
+            "Passive: Skill XP +10% (AuraSkills)", "Active: Skill XP +20% (30s)");
+    }
+
+    // ── Quartz ────────────────────────────────────────────────────────────────
+    public ItemStack createQuartzSilverRing(int amt) {
+        return makeRing(RingType.QUARTZ_SILVER, amt,
+            "Passive: Speed II / +10% damage taken (debuff)", "Active: Glow nearby entities (10 blocks, 10s)");
+    }
+    public ItemStack createQuartzGoldenRing(int amt) {
+        return makeRing(RingType.QUARTZ_GOLDEN, amt,
+            "Passive: Invisibility", "Active: Soul Flare — knockback + Blindness (10 blocks)");
+    }
+
+    // ── Amber ─────────────────────────────────────────────────────────────────
+    public ItemStack createAmberSilverRing(int amt) {
+        return makeRing(RingType.AMBER_SILVER, amt,
+            "Passive: Full Knockback Resistance", "Active: Slowness V (area 5 blocks, 10s)");
+    }
+    public ItemStack createAmberGoldenRing(int amt) {
+        return makeRing(RingType.AMBER_GOLDEN, amt,
+            "Passive: +4 Max HP (+2 hearts)", "Active: Earthquake — freeze nearby enemies (5s)");
+    }
+
+    // =========================================================================
+    // Public API (PgCommand)
+    // =========================================================================
+
     /**
-     * Factory dispatch used by {@link PgCommand}.
-     *
-     * @param ringId  the PDC type key (e.g. {@code "ruby_silver_ring"})
-     * @param amount  stack size 1–64
-     * @return the constructed item, or {@code null} if {@code ringId} is unknown
+     * Factory dispatch for /pg give.
+     * @return the constructed item, or {@code null} if the ID is unknown.
      */
-    public @Nullable ItemStack createRingItem(String ringId, int amount) {
-        return switch (ringId) {
-            case "ruby_silver_ring"        -> createRubySilverRing(amount);
-            case "ruby_golden_ring"        -> createRubyGoldenRing(amount);
+    public @Nullable ItemStack createRingItem(String id, int amount) {
+        return switch (id) {
+            // Ingredients
             case "enchanted_diamond_block" -> { ItemStack s = createEnchantedDiamondBlock(); s.setAmount(amount); yield s; }
-            case "enchanted_iron_block"   -> { ItemStack s = createEnchantedIronBlock();   s.setAmount(amount); yield s; }
-            case "enchanted_gold_block"   -> { ItemStack s = createEnchantedGoldBlock();   s.setAmount(amount); yield s; }
+            case "enchanted_iron_block"    -> { ItemStack s = createEnchantedIronBlock();    s.setAmount(amount); yield s; }
+            case "enchanted_gold_block"    -> { ItemStack s = createEnchantedGoldBlock();    s.setAmount(amount); yield s; }
+            // Rings
+            case "ruby_silver_ring"       -> createRubySilverRing(amount);
+            case "ruby_golden_ring"       -> createRubyGoldenRing(amount);
+            case "diamond_silver_ring"    -> createDiamondSilverRing(amount);
+            case "diamond_golden_ring"    -> createDiamondGoldenRing(amount);
+            case "amethyst_silver_ring"   -> createAmethystSilverRing(amount);
+            case "amethyst_golden_ring"   -> createAmethystGoldenRing(amount);
+            case "onyx_silver_ring"       -> createOnyxSilverRing(amount);
+            case "onyx_golden_ring"       -> createOnyxGoldenRing(amount);
+            case "emerald_silver_ring"    -> createEmeraldSilverRing(amount);
+            case "emerald_golden_ring"    -> createEmeraldGoldenRing(amount);
+            case "sapphire_silver_ring"   -> createSapphireSilverRing(amount);
+            case "sapphire_golden_ring"   -> createSapphireGoldenRing(amount);
+            case "quartz_silver_ring"     -> createQuartzSilverRing(amount);
+            case "quartz_golden_ring"     -> createQuartzGoldenRing(amount);
+            case "amber_silver_ring"      -> createAmberSilverRing(amount);
+            case "amber_golden_ring"      -> createAmberGoldenRing(amount);
             default -> null;
         };
     }
 
-    /** Returns all ring/ingredient IDs this plugin provides (for tab-completion). */
+    /** Returns all item IDs (for /pg give tab-completion). */
     public List<String> getRingIds() {
-        return List.of(
-            "ruby_silver_ring", "ruby_golden_ring",
-            "enchanted_diamond_block", "enchanted_iron_block", "enchanted_gold_block"
-        );
+        List<String> ids = new java.util.ArrayList<>();
+        ids.add("enchanted_diamond_block");
+        ids.add("enchanted_iron_block");
+        ids.add("enchanted_gold_block");
+        for (RingType t : RingType.values()) ids.add(t.pdcKey);
+        return List.copyOf(ids);
     }
 
-    // -------------------------------------------------------------------------
+    /**
+     * Returns the ring_type PDC value of the item, or {@code null} if not a ring/ingredient.
+     * Exposed for {@link RingEffects} to use.
+     */
+    public @Nullable String getRingTypeKey(ItemStack item) {
+        if (item == null || !item.hasItemMeta()) return null;
+        return item.getItemMeta().getPersistentDataContainer()
+            .get(ringTypeKey, PersistentDataType.STRING);
+    }
+
+    /**
+     * Returns true if the player has a ring of the given type anywhere in their inventory.
+     * Exposed for {@link RingEffects} and {@link AuraSkillsHook}.
+     */
+    public boolean hasRingInInventory(Player player, RingType type) {
+        for (ItemStack item : player.getInventory().getContents()) {
+            if (type.pdcKey.equals(getRingTypeKey(item))) return true;
+        }
+        return false;
+    }
+
+    // =========================================================================
     // Recipe registration
-    // -------------------------------------------------------------------------
+    // =========================================================================
 
     private void registerRecipes() {
         ItemStack edb = createEnchantedDiamondBlock();
         ItemStack eib = createEnchantedIronBlock();
         ItemStack egb = createEnchantedGoldBlock();
 
-        RecipeChoice edbChoice = new RecipeChoice.ExactChoice(edb);
-        RecipeChoice eibChoice = new RecipeChoice.ExactChoice(eib);
-        RecipeChoice egbChoice = new RecipeChoice.ExactChoice(egb);
+        RecipeChoice edbC = new RecipeChoice.ExactChoice(edb);
+        RecipeChoice eibC = new RecipeChoice.ExactChoice(eib);
+        RecipeChoice egbC = new RecipeChoice.ExactChoice(egb);
 
         // ── Enchanted Diamond Block: 9 × DIAMOND_BLOCK ────────────────────────
-        NamespacedKey edbKey = new NamespacedKey(this, "enchanted_diamond_block");
-        ShapedRecipe edbRecipe = new ShapedRecipe(edbKey, edb);
-        edbRecipe.shape("DDD", "DDD", "DDD");
-        edbRecipe.setIngredient('D', Material.DIAMOND_BLOCK);
-        getServer().addRecipe(edbRecipe);
+        addShapedRecipe("enchanted_diamond_block", edb, "DDD","DDD","DDD",
+            'D', Material.DIAMOND_BLOCK);
 
-        // ── Enchanted Iron Block: 9 × IRON_BLOCK ─────────────────────────────
-        NamespacedKey eibKey = new NamespacedKey(this, "enchanted_iron_block");
-        ShapedRecipe eibRecipe = new ShapedRecipe(eibKey, eib);
-        eibRecipe.shape("III", "III", "III");
-        eibRecipe.setIngredient('I', Material.IRON_BLOCK);
-        getServer().addRecipe(eibRecipe);
+        // ── Enchanted Iron Block: 9 × IRON_BLOCK ──────────────────────────────
+        addShapedRecipe("enchanted_iron_block", eib, "III","III","III",
+            'I', Material.IRON_BLOCK);
 
-        // ── Enchanted Gold Block: 9 × GOLD_BLOCK ─────────────────────────────
-        NamespacedKey egbKey = new NamespacedKey(this, "enchanted_gold_block");
-        ShapedRecipe egbRecipe = new ShapedRecipe(egbKey, egb);
-        egbRecipe.shape("GGG", "GGG", "GGG");
-        egbRecipe.setIngredient('G', Material.GOLD_BLOCK);
-        getServer().addRecipe(egbRecipe);
+        // ── Enchanted Gold Block: 9 × GOLD_BLOCK ──────────────────────────────
+        addShapedRecipe("enchanted_gold_block", egb, "GGG","GGG","GGG",
+            'G', Material.GOLD_BLOCK);
 
-        // ── Ruby Silver Ring: corners=EDB, sides=EIB, center=EMERALD_BLOCK ────
-        //   D I D
-        //   I N I
-        //   D I D
-        NamespacedKey silverKey = new NamespacedKey(this, "ruby_silver_ring");
-        ShapedRecipe silverRecipe = new ShapedRecipe(silverKey, createRubySilverRing(1));
-        silverRecipe.shape("DID", "INI", "DID");
-        silverRecipe.setIngredient('D', edbChoice);
-        silverRecipe.setIngredient('I', eibChoice);
-        silverRecipe.setIngredient('N', Material.EMERALD_BLOCK);
-        getServer().addRecipe(silverRecipe);
+        // ── Ruby rings ──────────────────────────────────────────────────────────
+        //   D I D / I N I / D I D  (Silver)   D G D / G N G / D G D  (Golden)
+        addRingRecipe("ruby_silver_ring", createRubySilverRing(1), edbC, eibC, Material.EMERALD_BLOCK);
+        addRingRecipe("ruby_golden_ring", createRubyGoldenRing(1), edbC, egbC, Material.GOLDEN_APPLE);
 
-        // ── Ruby Golden Ring: corners=EDB, sides=EGB, center=GOLDEN_APPLE ─────
-        //   D G D
-        //   G N G
-        //   D G D
-        NamespacedKey goldenKey = new NamespacedKey(this, "ruby_golden_ring");
-        ShapedRecipe goldenRecipe = new ShapedRecipe(goldenKey, createRubyGoldenRing(1));
-        goldenRecipe.shape("DGD", "GNG", "DGD");
-        goldenRecipe.setIngredient('D', edbChoice);
-        goldenRecipe.setIngredient('G', egbChoice);
-        goldenRecipe.setIngredient('N', Material.GOLDEN_APPLE);
-        getServer().addRecipe(goldenRecipe);
-
-        getLogger().info("Registered 5 Power Rings recipes.");
+        getLogger().info("Registered 5 Power Rings recipes. (14 more rings need recipes — use /pg give for now)");
     }
 
-    // -------------------------------------------------------------------------
-    // Passive effects (every 4 s / 80 ticks)
-    // -------------------------------------------------------------------------
+    /** Helper: 3-row shaped recipe with exactly one material ingredient type. */
+    private void addShapedRecipe(String key, ItemStack result,
+                                  String r1, String r2, String r3, char ch, Material mat) {
+        NamespacedKey nk = new NamespacedKey(this, key);
+        ShapedRecipe  sr = new ShapedRecipe(nk, result);
+        sr.shape(r1, r2, r3);
+        sr.setIngredient(ch, mat);
+        getServer().addRecipe(sr);
+    }
 
     /**
-     * Passive ring scan — runs every 4 seconds (80 ticks).
-     *
-     * <ul>
-     *   <li>Ruby Silver Ring → Speed I (if player does NOT also have a Ruby Golden Ring)</li>
-     *   <li>Ruby Golden Ring → Speed II (takes priority; Silver is ignored when both present)</li>
-     * </ul>
-     *
-     * Effect duration (200 ticks = 10 s) exceeds the 80-tick interval so it never flickers.
+     * Registers a ring recipe with corner=EDB, side=sideChoice, center=centerMat.
+     * Pattern:
+     * <pre>
+     *   D S D
+     *   S N S
+     *   D S D
+     * </pre>
      */
-    private void applyPassiveEffects() {
-        for (Player player : getServer().getOnlinePlayers()) {
-            boolean hasSilver = false, hasGolden = false;
-
-            for (ItemStack item : player.getInventory().getContents()) {
-                if (isRingType(item, "ruby_silver_ring")) hasSilver = true;
-                if (isRingType(item, "ruby_golden_ring")) hasGolden = true;
-                if (hasSilver && hasGolden) break;
-            }
-
-            if (hasGolden) {
-                // Golden takes priority — Speed II, Silver ignored
-                player.addPotionEffect(
-                    new PotionEffect(PotionEffectType.SPEED, 200, 1, true, false) // amp 1 = Speed II
-                );
-            } else if (hasSilver) {
-                // Silver only — Speed I
-                player.addPotionEffect(
-                    new PotionEffect(PotionEffectType.SPEED, 200, 0, true, false) // amp 0 = Speed I
-                );
-            }
-        }
+    private void addRingRecipe(String key, ItemStack result,
+                                RecipeChoice cornerChoice, RecipeChoice sideChoice,
+                                Material centerMat) {
+        NamespacedKey nk = new NamespacedKey(this, key);
+        ShapedRecipe  sr = new ShapedRecipe(nk, result);
+        sr.shape("DSD", "SCS", "DSD");
+        sr.setIngredient('D', cornerChoice);
+        sr.setIngredient('S', sideChoice);
+        sr.setIngredient('C', centerMat);
+        getServer().addRecipe(sr);
     }
 
-    // -------------------------------------------------------------------------
-    // Helper
-    // -------------------------------------------------------------------------
+    // =========================================================================
+    // Internal helpers
+    // =========================================================================
 
-    /** Returns {@code true} if the item's PDC {@code ring_type} matches {@code expected}. */
-    private boolean isRingType(@Nullable ItemStack item, String expected) {
-        if (item == null || !item.hasItemMeta()) return false;
-        String value = item.getItemMeta()
-            .getPersistentDataContainer()
-            .get(ringTypeKey, PersistentDataType.STRING);
-        return expected.equals(value);
+    /**
+     * Creates a glowing ingredient block item with the given display name, lore,
+     * and PDC type key.
+     */
+    private ItemStack makeMeta(ItemStack item, String typeKey,
+                                Component name, Component lore) {
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(name);
+        meta.lore(List.of(lore));
+        meta.setEnchantmentGlintOverride(true);
+        meta.getPersistentDataContainer().set(ringTypeKey, PersistentDataType.STRING, typeKey);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    /**
+     * Creates a ring item using its {@link RingType} metadata.
+     * The name is set WITHOUT italic=false (matches anvil-rename format for resource pack selector).
+     */
+    private ItemStack makeRing(RingType type, int amount, String passiveDesc, String activeDesc) {
+        ItemStack item = new ItemStack(type.material, amount);
+        ItemMeta  meta = item.getItemMeta();
+        // Plain component — no color, default italic — matches resource pack custom_name selector
+        meta.displayName(Component.text(type.displayName));
+        meta.lore(List.of(
+            Component.text(passiveDesc).color(NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
+            Component.text(activeDesc).color(NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false)
+        ));
+        meta.getPersistentDataContainer().set(ringTypeKey, PersistentDataType.STRING, type.pdcKey);
+        item.setItemMeta(meta);
+        return item;
     }
 }
