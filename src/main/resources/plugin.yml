@@ -1,0 +1,6 @@
+name: PoweredGems
+version: '1.0.0'
+main: dev.poweredgems.PoweredGems
+api-version: '1.21'
+description: A Paper plugin for powered gems.
+author: YourName
