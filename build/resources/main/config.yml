@@ -1,0 +1,16 @@
+# PoweredGems default configuration
+# Supports '&' color codes in display_name and lore.
+
+gems:
+  speed_gem:
+    material: DIAMOND
+    display_name: "&6Speed Gem"
+    lore: "&7Harness the wind"
+    recipe:
+      - "DGD"
+      - "GNG"
+      - "DGD"
+    ingredients:
+      D: DIAMOND
+      G: GOLD_BLOCK
+      N: NETHER_STAR

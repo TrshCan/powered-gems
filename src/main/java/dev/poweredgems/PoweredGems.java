@@ -3,7 +3,9 @@ package dev.poweredgems;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.*;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -19,7 +21,10 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public final class PoweredGems extends JavaPlugin implements Listener {
@@ -28,10 +33,30 @@ public final class PoweredGems extends JavaPlugin implements Listener {
     private NamespacedKey gemTypeKey;
     /** Key for the 'vitality_unlocked' flag stored on a Player's PDC. */
     private NamespacedKey vitalityKey;
+    /** Tracks every recipe key registered from config so they can be removed on reload. */
+    private final List<NamespacedKey> registeredRecipeKeys = new ArrayList<>();
 
     // -------------------------------------------------------------------------
     // Lifecycle
     // -------------------------------------------------------------------------
+
+    /**
+     * Registers the /pg command during the COMMANDS lifecycle phase.
+     * Must happen in onLoad (before onEnable) so Paper can bake commands
+     * into the dispatcher before the server finishes starting.
+     */
+    @Override
+    @SuppressWarnings("UnstableApiUsage")
+    public void onLoad() {
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
+            event.registrar().register(
+                "pg",
+                "PoweredGems main command",
+                List.of("poweredgems"),
+                new PgCommand(this)
+            )
+        );
+    }
 
     @Override
     public void onEnable() {
@@ -40,8 +65,11 @@ public final class PoweredGems extends JavaPlugin implements Listener {
         gemTypeKey  = new NamespacedKey(this, "gem_type");
         vitalityKey = new NamespacedKey(this, "vitality_unlocked");
 
-        // Register recipes
-        registerSpeedGemRecipe();
+        // Write config.yml to the plugin data folder if it doesn't exist yet
+        saveDefaultConfig();
+
+        // Dynamically register recipes from config.yml
+        loadGemsFromConfig();
 
         // Register this class as a Bukkit event listener
         getServer().getPluginManager().registerEvents(this, this);
@@ -57,7 +85,7 @@ public final class PoweredGems extends JavaPlugin implements Listener {
             }
         }.runTaskTimer(this, 0L, 80L);
 
-        getLogger().info("PoweredGems enabled – Speed Gem recipe registered.");
+        getLogger().info("PoweredGems enabled.");
     }
 
     @Override
@@ -66,75 +94,136 @@ public final class PoweredGems extends JavaPlugin implements Listener {
     }
 
     // -------------------------------------------------------------------------
-    // Speed Gem factory
+    // Config-driven gem loader
     // -------------------------------------------------------------------------
 
     /**
-     * Creates and returns a new Speed Gem {@link ItemStack}.
-     *
-     * <p>The item is a {@link Material#DIAMOND} with:
-     * <ul>
-     *   <li>Gold display name "Speed Gem" (italic suppressed)</li>
-     *   <li>Lore "Harness the wind"</li>
-     *   <li>PersistentDataContainer key {@code gem_type} = {@code "speed"}</li>
-     * </ul>
+     * Reads the {@code gems} section of {@code config.yml}, builds each gem's
+     * {@link ItemStack} via {@link #createGemItemFromConfig}, and registers a
+     * {@link ShapedRecipe} for it. All registered recipe keys are tracked in
+     * {@link #registeredRecipeKeys} for later removal during a reload.
      */
-    public static ItemStack createSpeedGem(NamespacedKey gemTypeKey) {
-        ItemStack gem = new ItemStack(Material.DIAMOND);
+    private void loadGemsFromConfig() {
+        ConfigurationSection gemsSection = getConfig().getConfigurationSection("gems");
+        if (gemsSection == null) {
+            getLogger().warning("No 'gems' section found in config.yml – skipping recipe registration.");
+            return;
+        }
 
-        ItemMeta meta = gem.getItemMeta();
+        for (String gemKey : gemsSection.getKeys(false)) {
+            ItemStack item = createGemItemFromConfig(gemKey, 1);
+            if (item == null) continue;
 
-        // Gold display name; disable the default italic applied to custom names
-        meta.displayName(
-            Component.text("Speed Gem")
-                .color(NamedTextColor.GOLD)
-                .decoration(TextDecoration.ITALIC, false)
-        );
+            ConfigurationSection gem = gemsSection.getConfigurationSection(gemKey);
+            List<String> pattern               = gem.getStringList("recipe");
+            ConfigurationSection ingredients   = gem.getConfigurationSection("ingredients");
 
-        // Lore line (white, non-italic)
-        meta.lore(List.of(
-            Component.text("Harness the wind")
-                .color(NamedTextColor.WHITE)
-                .decoration(TextDecoration.ITALIC, false)
-        ));
+            if (pattern.size() == 3 && ingredients != null) {
+                NamespacedKey recipeKey = new NamespacedKey(this, gemKey);
+                ShapedRecipe recipe = new ShapedRecipe(recipeKey, item);
+                recipe.shape(pattern.get(0), pattern.get(1), pattern.get(2));
 
-        // Persistent tag so we can recognise this item later
-        meta.getPersistentDataContainer()
-            .set(gemTypeKey, PersistentDataType.STRING, "speed");
+                for (String charKey : ingredients.getKeys(false)) {
+                    if (charKey.length() != 1) continue;
+                    Material ing = Material.matchMaterial(ingredients.getString(charKey, ""));
+                    if (ing != null) recipe.setIngredient(charKey.charAt(0), ing);
+                }
 
-        gem.setItemMeta(meta);
-        return gem;
+                getServer().addRecipe(recipe);
+                registeredRecipeKeys.add(recipeKey);
+                getLogger().info("Registered recipe for gem: " + gemKey);
+            } else {
+                getLogger().warning("Gem '" + gemKey + "' has an incomplete recipe – skipping recipe registration.");
+            }
+        }
     }
 
     // -------------------------------------------------------------------------
-    // Recipe registration
+    // Public API (used by PgCommand)
     // -------------------------------------------------------------------------
 
     /**
-     * Registers a {@link ShapedRecipe} for the Speed Gem.
+     * Builds a gem {@link ItemStack} from the {@code gems.<gemKey>} config section.
      *
-     * <pre>
-     * D G D
-     * G N G
-     * D G D
-     * </pre>
-     * D = Diamond, G = Gold Block, N = Nether Star
+     * @param gemKey the YAML key (e.g. {@code "speed_gem"})
+     * @param amount stack size (1–64)
+     * @return the constructed item, or {@code null} if the key is unknown / config is invalid
      */
-    private void registerSpeedGemRecipe() {
-        NamespacedKey recipeKey = new NamespacedKey(this, "speed_gem");
-        ItemStack result = createSpeedGem(gemTypeKey);
+    public @Nullable ItemStack createGemItemFromConfig(String gemKey, int amount) {
+        ConfigurationSection gemsSection = getConfig().getConfigurationSection("gems");
+        if (gemsSection == null) return null;
 
-        ShapedRecipe recipe = new ShapedRecipe(recipeKey, result);
-        recipe.shape(
-            "DGD",
-            "GNG",
-            "DGD"
+        ConfigurationSection gem = gemsSection.getConfigurationSection(gemKey);
+        if (gem == null) return null;
+
+        String materialName = gem.getString("material", "DIAMOND");
+        Material material   = Material.matchMaterial(materialName);
+        if (material == null) {
+            getLogger().warning("Unknown material '" + materialName + "' for gem '" + gemKey + "'");
+            return null;
+        }
+
+        ItemStack item = new ItemStack(material, amount);
+        ItemMeta  meta = item.getItemMeta();
+
+        // Display name with '&' color codes
+        String rawName = gem.getString("display_name", gemKey);
+        meta.displayName(
+            LegacyComponentSerializer.legacyAmpersand()
+                .deserialize(rawName)
+                .decoration(TextDecoration.ITALIC, false)
         );
-        recipe.setIngredient('D', Material.DIAMOND);
-        recipe.setIngredient('G', Material.GOLD_BLOCK);
-        recipe.setIngredient('N', Material.NETHER_STAR);
 
-        getServer().addRecipe(recipe);
+        // Lore: list or single string
+        List<Component> loreComponents = new ArrayList<>();
+        if (gem.isList("lore")) {
+            for (String line : gem.getStringList("lore")) {
+                loreComponents.add(
+                    LegacyComponentSerializer.legacyAmpersand()
+                        .deserialize(line)
+                        .decoration(TextDecoration.ITALIC, false)
+                );
+            }
+        } else {
+            String rawLore = gem.getString("lore", "");
+            if (!rawLore.isEmpty()) {
+                loreComponents.add(
+                    LegacyComponentSerializer.legacyAmpersand()
+                        .deserialize(rawLore)
+                        .decoration(TextDecoration.ITALIC, false)
+                );
+            }
+        }
+        meta.lore(loreComponents);
+
+        // PDC tag – the config key IS the gem_type value
+        meta.getPersistentDataContainer()
+            .set(gemTypeKey, PersistentDataType.STRING, gemKey);
+
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    /**
+     * Removes all recipes registered by this plugin, reloads {@code config.yml}
+     * from disk, and re-registers every gem recipe defined in the new config.
+     */
+    public void reloadGems() {
+        registeredRecipeKeys.forEach(key -> getServer().removeRecipe(key));
+        registeredRecipeKeys.clear();
+        reloadConfig();
+        loadGemsFromConfig();
+        getLogger().info("Gems reloaded from config.");
+    }
+
+    /**
+     * Returns the list of gem keys currently defined under {@code gems:} in config.
+     * Used by {@link PgCommand} to provide tab-completion for gem IDs.
+     */
+    public List<String> getGemIds() {
+        ConfigurationSection gems = getConfig().getConfigurationSection("gems");
+        if (gems == null) return List.of();
+        return List.copyOf(gems.getKeys(false));
     }
 
     // -------------------------------------------------------------------------
@@ -144,7 +233,7 @@ public final class PoweredGems extends JavaPlugin implements Listener {
     /** Applies Speed II to every online player currently holding a Speed Gem (main hand). */
     private void applyGemEffects() {
         for (Player player : getServer().getOnlinePlayers()) {
-            if (isGemType(player.getInventory().getItemInMainHand(), "speed")) {
+            if (isGemType(player.getInventory().getItemInMainHand(), "speed_gem")) {
                 grantSpeed(player);
             }
         }
@@ -158,7 +247,7 @@ public final class PoweredGems extends JavaPlugin implements Listener {
     private void applyPassiveInventoryEffect() {
         for (Player player : getServer().getOnlinePlayers()) {
             for (ItemStack item : player.getInventory().getContents()) {
-                if (isGemType(item, "speed")) {
+                if (isGemType(item, "speed_gem")) {
                     player.addPotionEffect(
                         new PotionEffect(
                             PotionEffectType.SPEED,
@@ -194,7 +283,7 @@ public final class PoweredGems extends JavaPlugin implements Listener {
         Player player = event.getPlayer();
         ItemStack newItem = player.getInventory().getItem(event.getNewSlot());
 
-        if (isGemType(newItem, "speed")) {
+        if (isGemType(newItem, "speed_gem")) {
             grantSpeed(player);
         }
     }
