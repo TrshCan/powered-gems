@@ -1,16 +1,65 @@
-# PoweredGems default configuration
-# Supports '&' color codes in display_name and lore.
+# Power Rings Configuration
+# Reload changes with: /pg reload
 
-gems:
-  speed_gem:
-    material: DIAMOND
-    display_name: "&6Speed Gem"
-    lore: "&7Harness the wind"
-    recipe:
-      - "DGD"
-      - "GNG"
-      - "DGD"
-    ingredients:
-      D: DIAMOND
-      G: GOLD_BLOCK
-      N: NETHER_STAR
+# Per-ring settings
+# crafting: whether the recipe is registered (players can craft the ring)
+# usage:    whether passive effects and active skills work
+
+rings:
+  ruby_silver_ring:
+    crafting: true
+    usage: true
+  ruby_golden_ring:
+    crafting: true
+    usage: true
+  diamond_silver_ring:
+    crafting: true
+    usage: true
+  diamond_golden_ring:
+    crafting: true
+    usage: true
+  amethyst_silver_ring:
+    crafting: true
+    usage: true
+  amethyst_golden_ring:
+    crafting: true
+    usage: true
+  onyx_silver_ring:
+    crafting: true
+    usage: true
+  onyx_golden_ring:
+    crafting: true
+    usage: true
+  emerald_silver_ring:
+    crafting: true
+    usage: true
+  emerald_golden_ring:
+    crafting: true
+    usage: true
+  sapphire_silver_ring:
+    crafting: true
+    usage: true
+  sapphire_golden_ring:
+    crafting: true
+    usage: true
+  quartz_silver_ring:
+    crafting: true
+    usage: true
+  quartz_golden_ring:
+    crafting: true
+    usage: true
+  amber_silver_ring:
+    crafting: true
+    usage: true
+  amber_golden_ring:
+    crafting: true
+    usage: true
+
+# Ingredient block settings (crafting only — ingredients cannot have usage toggled)
+ingredients:
+  enchanted_diamond_block:
+    crafting: true
+  enchanted_iron_block:
+    crafting: true
+  enchanted_gold_block:
+    crafting: true

@@ -17,6 +17,7 @@ import java.util.List;
  *
  * <p>Subcommands (require {@code poweredgems.admin}):
  * <ul>
+ *   <li>{@code /pg reload} — reload config and re-register recipes</li>
  *   <li>{@code /pg give <player> <ring_id> [amount]}</li>
  * </ul>
  */
@@ -51,9 +52,19 @@ public class PgCommand implements BasicCommand {
         }
 
         switch (args[0].toLowerCase()) {
-            case "give" -> handleGive(sender, args);
-            default     -> sendUsage(sender);
+            case "reload" -> handleReload(sender);
+            case "give"   -> handleGive(sender, args);
+            default       -> sendUsage(sender);
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // /pg reload
+    // -------------------------------------------------------------------------
+
+    private void handleReload(CommandSender sender) {
+        plugin.reloadPlugin();
+        sender.sendMessage(MM.deserialize(PREFIX + "<green>Config and recipes reloaded!"));
     }
 
     // -------------------------------------------------------------------------
@@ -114,7 +125,7 @@ public class PgCommand implements BasicCommand {
         if (!stack.getSender().hasPermission("poweredgems.admin")) return List.of();
 
         // /pg <sub>
-        if (args.length == 1) return filterPrefix(List.of("give"), args[0]);
+        if (args.length == 1) return filterPrefix(List.of("reload", "give"), args[0]);
 
         if ("give".equalsIgnoreCase(args[0])) {
             // /pg give <player>
@@ -144,6 +155,6 @@ public class PgCommand implements BasicCommand {
 
     private void sendUsage(CommandSender sender) {
         sender.sendMessage(MM.deserialize(PREFIX
-                + "<yellow>Usage: <white>/pg give <player> <ring_id> [amount]"));
+                + "<yellow>Usage: <white>/pg reload <gray>| <white>/pg give <player> <ring_id> [amount]"));
     }
 }

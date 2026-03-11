@@ -16,6 +16,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -42,6 +43,9 @@ public final class PowerRings extends JavaPlugin {
     /** PDC key on Player: Sapphire Golden active XP boost expiry (ms timestamp). */
     NamespacedKey sapphireGoldenBoostKey;
 
+    /** Tracks every NamespacedKey of a registered recipe so they can be removed on reload. */
+    private final List<NamespacedKey> registeredRecipeKeys = new ArrayList<>();
+
     private RingEffects ringEffects;
 
     // =========================================================================
@@ -64,6 +68,8 @@ public final class PowerRings extends JavaPlugin {
     @Override
     public void onEnable() {
         getLogger().info("Power Rings enabling...");
+
+        saveDefaultConfig();
 
         ringTypeKey              = new NamespacedKey(this, "ring_type");
         sapphireSilverBoostKey   = new NamespacedKey(this, "sapphire_silver_boost");
@@ -205,6 +211,43 @@ public final class PowerRings extends JavaPlugin {
     }
 
     // =========================================================================
+    // Config helpers
+    // =========================================================================
+
+    /**
+     * Returns whether a ring's crafting recipe should be registered.
+     * Key format in config: {@code rings.<pdcKey>.crafting} or
+     * {@code ingredients.<pdcKey>.crafting}.
+     */
+    public boolean isCraftingEnabled(String itemKey) {
+        // Try rings section first, then ingredients
+        String path = getConfig().contains("rings." + itemKey)
+            ? "rings." + itemKey + ".crafting"
+            : "ingredients." + itemKey + ".crafting";
+        return getConfig().getBoolean(path, true);
+    }
+
+    /**
+     * Returns whether a ring's passive effect and active skill are enabled.
+     * Defaults to {@code true} if the key is not found.
+     */
+    public boolean isUsageEnabled(RingType type) {
+        return getConfig().getBoolean("rings." + type.pdcKey + ".usage", true);
+    }
+
+    /**
+     * Removes all registered recipes, reloads config.yml from disk,
+     * and re-registers only the recipes that are enabled in the new config.
+     */
+    public void reloadPlugin() {
+        registeredRecipeKeys.forEach(key -> getServer().removeRecipe(key));
+        registeredRecipeKeys.clear();
+        reloadConfig();
+        registerRecipes();
+        getLogger().info("Power Rings config reloaded.");
+    }
+
+    // =========================================================================
     // Public API (PgCommand)
     // =========================================================================
 
@@ -283,24 +326,21 @@ public final class PowerRings extends JavaPlugin {
         RecipeChoice eibC = new RecipeChoice.ExactChoice(eib);
         RecipeChoice egbC = new RecipeChoice.ExactChoice(egb);
 
-        // ── Enchanted Diamond Block: 9 × DIAMOND_BLOCK ────────────────────────
-        addShapedRecipe("enchanted_diamond_block", edb, "DDD","DDD","DDD",
-            'D', Material.DIAMOND_BLOCK);
+        // Ingredient blocks
+        if (isCraftingEnabled("enchanted_diamond_block"))
+            addShapedRecipe("enchanted_diamond_block", edb, "DDD","DDD","DDD", 'D', Material.DIAMOND_BLOCK);
+        if (isCraftingEnabled("enchanted_iron_block"))
+            addShapedRecipe("enchanted_iron_block",   eib, "III","III","III", 'I', Material.IRON_BLOCK);
+        if (isCraftingEnabled("enchanted_gold_block"))
+            addShapedRecipe("enchanted_gold_block",   egb, "GGG","GGG","GGG", 'G', Material.GOLD_BLOCK);
 
-        // ── Enchanted Iron Block: 9 × IRON_BLOCK ──────────────────────────────
-        addShapedRecipe("enchanted_iron_block", eib, "III","III","III",
-            'I', Material.IRON_BLOCK);
+        // Ruby rings (only ones with recipes currently; others use /pg give)
+        if (isCraftingEnabled("ruby_silver_ring"))
+            addRingRecipe("ruby_silver_ring", createRubySilverRing(1), edbC, eibC, Material.EMERALD_BLOCK);
+        if (isCraftingEnabled("ruby_golden_ring"))
+            addRingRecipe("ruby_golden_ring", createRubyGoldenRing(1), edbC, egbC, Material.GOLDEN_APPLE);
 
-        // ── Enchanted Gold Block: 9 × GOLD_BLOCK ──────────────────────────────
-        addShapedRecipe("enchanted_gold_block", egb, "GGG","GGG","GGG",
-            'G', Material.GOLD_BLOCK);
-
-        // ── Ruby rings ──────────────────────────────────────────────────────────
-        //   D I D / I N I / D I D  (Silver)   D G D / G N G / D G D  (Golden)
-        addRingRecipe("ruby_silver_ring", createRubySilverRing(1), edbC, eibC, Material.EMERALD_BLOCK);
-        addRingRecipe("ruby_golden_ring", createRubyGoldenRing(1), edbC, egbC, Material.GOLDEN_APPLE);
-
-        getLogger().info("Registered 5 Power Rings recipes. (14 more rings need recipes — use /pg give for now)");
+        getLogger().info("Registered " + registeredRecipeKeys.size() + " Power Rings recipe(s).");
     }
 
     /** Helper: 3-row shaped recipe with exactly one material ingredient type. */
@@ -311,6 +351,7 @@ public final class PowerRings extends JavaPlugin {
         sr.shape(r1, r2, r3);
         sr.setIngredient(ch, mat);
         getServer().addRecipe(sr);
+        registeredRecipeKeys.add(nk);
     }
 
     /**
@@ -332,6 +373,7 @@ public final class PowerRings extends JavaPlugin {
         sr.setIngredient('S', sideChoice);
         sr.setIngredient('C', centerMat);
         getServer().addRecipe(sr);
+        registeredRecipeKeys.add(nk);
     }
 
     // =========================================================================

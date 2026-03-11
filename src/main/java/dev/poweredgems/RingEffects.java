@@ -69,21 +69,21 @@ public class RingEffects implements Listener {
 
     public void applyPassiveEffects() {
         for (Player player : plugin.getServer().getOnlinePlayers()) {
-            applyRubyPassive(player);
-            applyDiamondPassive(player);
-            applyAmethystPassive(player);
-            applyOnyxPassive(player);
-            applyEmeraldPassive(player);
+            if (plugin.isUsageEnabled(RingType.RUBY_SILVER)   || plugin.isUsageEnabled(RingType.RUBY_GOLDEN))   applyRubyPassive(player);
+            if (plugin.isUsageEnabled(RingType.DIAMOND_SILVER) || plugin.isUsageEnabled(RingType.DIAMOND_GOLDEN)) applyDiamondPassive(player);
+            if (plugin.isUsageEnabled(RingType.AMETHYST_SILVER)|| plugin.isUsageEnabled(RingType.AMETHYST_GOLDEN))applyAmethystPassive(player);
+            if (plugin.isUsageEnabled(RingType.ONYX_SILVER)   || plugin.isUsageEnabled(RingType.ONYX_GOLDEN))   applyOnyxPassive(player);
+            if (plugin.isUsageEnabled(RingType.EMERALD_SILVER) || plugin.isUsageEnabled(RingType.EMERALD_GOLDEN)) applyEmeraldPassive(player);
             // Sapphire passive is handled in AuraSkillsHook (XpGainEvent)
-            applyQuartzPassive(player);
-            applyAmberPassive(player);
+            if (plugin.isUsageEnabled(RingType.QUARTZ_SILVER)  || plugin.isUsageEnabled(RingType.QUARTZ_GOLDEN))  applyQuartzPassive(player);
+            applyAmberPassive(player); // has internal usage checks per type
         }
     }
 
     // ── Ruby: Speed I (silver) / Strength I + Speed I (golden) ──────────────
     private void applyRubyPassive(Player p) {
-        boolean silver = has(p, RingType.RUBY_SILVER);
-        boolean golden = has(p, RingType.RUBY_GOLDEN);
+        boolean silver = plugin.isUsageEnabled(RingType.RUBY_SILVER)  && has(p, RingType.RUBY_SILVER);
+        boolean golden = plugin.isUsageEnabled(RingType.RUBY_GOLDEN)  && has(p, RingType.RUBY_GOLDEN);
         if (golden) {
             pot(p, PotionEffectType.SPEED, 200, 0);
             pot(p, PotionEffectType.STRENGTH, 200, 0);
@@ -94,22 +94,22 @@ public class RingEffects implements Listener {
 
     // ── Diamond: Resistance I (silver) / Resistance II (golden) ─────────────
     private void applyDiamondPassive(Player p) {
-        boolean silver = has(p, RingType.DIAMOND_SILVER);
-        boolean golden = has(p, RingType.DIAMOND_GOLDEN);
+        boolean silver = plugin.isUsageEnabled(RingType.DIAMOND_SILVER) && has(p, RingType.DIAMOND_SILVER);
+        boolean golden = plugin.isUsageEnabled(RingType.DIAMOND_GOLDEN) && has(p, RingType.DIAMOND_GOLDEN);
         if (golden)      pot(p, PotionEffectType.RESISTANCE, 200, 1);
         else if (silver) pot(p, PotionEffectType.RESISTANCE, 200, 0);
     }
 
     // ── Amethyst: Night Vision (silver) / Slow Falling (golden) ─────────────
     private void applyAmethystPassive(Player p) {
-        if (has(p, RingType.AMETHYST_SILVER)) pot(p, PotionEffectType.NIGHT_VISION, 300, 0);
-        if (has(p, RingType.AMETHYST_GOLDEN)) pot(p, PotionEffectType.SLOW_FALLING, 200, 0);
+        if (plugin.isUsageEnabled(RingType.AMETHYST_SILVER) && has(p, RingType.AMETHYST_SILVER)) pot(p, PotionEffectType.NIGHT_VISION, 300, 0);
+        if (plugin.isUsageEnabled(RingType.AMETHYST_GOLDEN) && has(p, RingType.AMETHYST_GOLDEN)) pot(p, PotionEffectType.SLOW_FALLING, 200, 0);
     }
 
     // ── Onyx: Haste I (silver) / Fire Resistance (golden) ───────────────────
     private void applyOnyxPassive(Player p) {
-        boolean silver = has(p, RingType.ONYX_SILVER);
-        boolean golden = has(p, RingType.ONYX_GOLDEN);
+        boolean silver = plugin.isUsageEnabled(RingType.ONYX_SILVER) && has(p, RingType.ONYX_SILVER);
+        boolean golden = plugin.isUsageEnabled(RingType.ONYX_GOLDEN) && has(p, RingType.ONYX_GOLDEN);
         if (golden)      pot(p, PotionEffectType.FIRE_RESISTANCE, 200, 0);
         else if (silver) pot(p, PotionEffectType.HASTE, 200, 0);
         // Onyx Golden gives Fire Resistance as passive, Onyx Silver gives Haste
@@ -117,8 +117,8 @@ public class RingEffects implements Listener {
 
     // ── Emerald: Luck I (silver) / Hero of Village I (golden) ───────────────
     private void applyEmeraldPassive(Player p) {
-        boolean silver = has(p, RingType.EMERALD_SILVER);
-        boolean golden = has(p, RingType.EMERALD_GOLDEN);
+        boolean silver = plugin.isUsageEnabled(RingType.EMERALD_SILVER) && has(p, RingType.EMERALD_SILVER);
+        boolean golden = plugin.isUsageEnabled(RingType.EMERALD_GOLDEN) && has(p, RingType.EMERALD_GOLDEN);
         // Different effects — both can coexist (different families conceptually separate)
         if (silver) pot(p, PotionEffectType.LUCK, 200, 0);
         if (golden) pot(p, PotionEffectType.HERO_OF_THE_VILLAGE, 200, 0);
@@ -126,8 +126,8 @@ public class RingEffects implements Listener {
 
     // ── Quartz: Speed II + 10% damage taken (silver) / Invisibility (golden) ─
     private void applyQuartzPassive(Player p) {
-        boolean silver = has(p, RingType.QUARTZ_SILVER);
-        boolean golden = has(p, RingType.QUARTZ_GOLDEN);
+        boolean silver = plugin.isUsageEnabled(RingType.QUARTZ_SILVER) && has(p, RingType.QUARTZ_SILVER);
+        boolean golden = plugin.isUsageEnabled(RingType.QUARTZ_GOLDEN) && has(p, RingType.QUARTZ_GOLDEN);
         if (silver) pot(p, PotionEffectType.SPEED, 200, 1); // Speed II
         if (golden) pot(p, PotionEffectType.INVISIBILITY, 200, 0);
         // Quartz Silver's +10% damage-taken debuff is handled in onEntityDamage
@@ -135,8 +135,8 @@ public class RingEffects implements Listener {
 
     // ── Amber: Knockback Resistance (silver) / +4 max HP (golden) ────────────
     private void applyAmberPassive(Player p) {
-        applyKnockbackResistance(p, has(p, RingType.AMBER_SILVER));
-        applyMaxHealthBonus(p, has(p, RingType.AMBER_GOLDEN));
+        applyKnockbackResistance(p, plugin.isUsageEnabled(RingType.AMBER_SILVER) && has(p, RingType.AMBER_SILVER));
+        applyMaxHealthBonus(p,       plugin.isUsageEnabled(RingType.AMBER_GOLDEN) && has(p, RingType.AMBER_GOLDEN));
     }
 
     // ── Attribute helpers ────────────────────────────────────────────────────
@@ -227,6 +227,12 @@ public class RingEffects implements Listener {
 
         RingType type = RingType.fromKey(typeKey);
         if (type == null) return; // ingredient block — no active skill assigned
+
+        if (!plugin.isUsageEnabled(type)) {
+            player.sendMessage(MM.deserialize(
+                PowerRings.PREFIX + "<red>That ring's effects are currently disabled."));
+            return;
+        }
 
         activateRing(player, type);
     }
