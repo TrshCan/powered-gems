@@ -124,6 +124,9 @@ public class PgCommand implements BasicCommand {
 
         if (!stack.getSender().hasPermission("poweredgems.admin")) return List.of();
 
+        // Guard: args is empty when player types /pg with nothing after it
+        if (args.length == 0) return List.of("reload", "give");
+
         // /pg <sub>
         if (args.length == 1) return filterPrefix(List.of("reload", "give"), args[0]);
 

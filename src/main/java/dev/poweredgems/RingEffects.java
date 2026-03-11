@@ -240,7 +240,9 @@ public class RingEffects implements Listener {
     /** Safety net: prevent placing ingredient blocks (DIAMOND_BLOCK etc.) in the world. */
     @EventHandler(ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
-        if (plugin.getRingTypeKey(event.getItemInHand()) != null) {
+        // Use player's actual hand item — more reliable than event.getItemInHand()
+        ItemStack hand = event.getPlayer().getInventory().getItemInMainHand();
+        if (plugin.getRingTypeKey(hand) != null) {
             event.setCancelled(true);
         }
     }

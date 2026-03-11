@@ -1,5 +1,5 @@
 name: PowerRings
-version: '1.0.3'
+version: '1.0.4'
 main: dev.poweredgems.PowerRings
 api-version: '1.21.4'
 description: A Paper plugin for Power Rings.
