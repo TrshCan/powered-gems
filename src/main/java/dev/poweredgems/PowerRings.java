@@ -7,9 +7,13 @@ import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.*;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.RecipeChoice;
 import org.bukkit.inventory.ShapedRecipe;
+import org.bukkit.inventory.ShapelessRecipe;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -31,7 +35,7 @@ import java.util.List;
  *   <li>Registering {@link RingEffects} and (optionally) {@link AuraSkillsHook}</li>
  * </ul>
  */
-public final class PowerRings extends JavaPlugin {
+public final class PowerRings extends JavaPlugin implements Listener {
 
     static final MiniMessage MM     = MiniMessage.miniMessage();
     static final String      PREFIX = "<gold>Power Rings <gray>» <white>";
@@ -77,6 +81,7 @@ public final class PowerRings extends JavaPlugin {
 
         ringEffects = new RingEffects(this);
         getServer().getPluginManager().registerEvents(ringEffects, this);
+        getServer().getPluginManager().registerEvents(this, this);
 
         // Optional AuraSkills integration
         if (getServer().getPluginManager().isPluginEnabled("AuraSkills")) {
@@ -99,6 +104,13 @@ public final class PowerRings extends JavaPlugin {
     @Override
     public void onDisable() {
         getLogger().info("Power Rings disabled.");
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        if (getConfig().getBoolean("auto-discover-recipes", true)) {
+            event.getPlayer().discoverRecipes(registeredRecipeKeys);
+        }
     }
 
     // =========================================================================
@@ -334,11 +346,60 @@ public final class PowerRings extends JavaPlugin {
         if (isCraftingEnabled("enchanted_gold_block"))
             addShapedRecipe("enchanted_gold_block",   egb, "GGG","GGG","GGG", 'G', Material.GOLD_BLOCK);
 
-        // Ruby rings (only ones with recipes currently; others use /pg give)
+        // --- Un-crafting Recipes ---
+        addShapelessRecipe("uncraft_enchanted_diamond_block", new ItemStack(Material.DIAMOND_BLOCK, 9), edbC);
+        addShapelessRecipe("uncraft_enchanted_iron_block",    new ItemStack(Material.IRON_BLOCK, 9),    eibC);
+        addShapelessRecipe("uncraft_enchanted_gold_block",    new ItemStack(Material.GOLD_BLOCK, 9),    egbC);
+
+        // --- Ring Recipes ---
+
+        // Ruby
         if (isCraftingEnabled("ruby_silver_ring"))
-            addRingRecipe("ruby_silver_ring", createRubySilverRing(1), edbC, eibC, Material.EMERALD_BLOCK);
+            addRingRecipe("ruby_silver_ring", createRubySilverRing(1), edbC, eibC, Material.REDSTONE_BLOCK);
         if (isCraftingEnabled("ruby_golden_ring"))
-            addRingRecipe("ruby_golden_ring", createRubyGoldenRing(1), edbC, egbC, Material.GOLDEN_APPLE);
+            addRingRecipe("ruby_golden_ring", createRubyGoldenRing(1), edbC, egbC, Material.REDSTONE_BLOCK);
+
+        // Diamond
+        if (isCraftingEnabled("diamond_silver_ring"))
+            addRingRecipe("diamond_silver_ring", createDiamondSilverRing(1), edbC, eibC, Material.DIAMOND_BLOCK);
+        if (isCraftingEnabled("diamond_golden_ring"))
+            addRingRecipe("diamond_golden_ring", createDiamondGoldenRing(1), edbC, egbC, Material.DIAMOND_BLOCK);
+
+        // Amethyst
+        if (isCraftingEnabled("amethyst_silver_ring"))
+            addRingRecipe("amethyst_silver_ring", createAmethystSilverRing(1), edbC, eibC, Material.AMETHYST_BLOCK);
+        if (isCraftingEnabled("amethyst_golden_ring"))
+            addRingRecipe("amethyst_golden_ring", createAmethystGoldenRing(1), edbC, egbC, Material.AMETHYST_BLOCK);
+
+        // Onyx
+        if (isCraftingEnabled("onyx_silver_ring"))
+            addRingRecipe("onyx_silver_ring", createOnyxSilverRing(1), edbC, eibC, Material.COAL_BLOCK);
+        if (isCraftingEnabled("onyx_golden_ring"))
+            addRingRecipe("onyx_golden_ring", createOnyxGoldenRing(1), edbC, egbC, Material.COAL_BLOCK);
+
+        // Emerald
+        if (isCraftingEnabled("emerald_silver_ring"))
+            addRingRecipe("emerald_silver_ring", createEmeraldSilverRing(1), edbC, eibC, Material.EMERALD_BLOCK);
+        if (isCraftingEnabled("emerald_golden_ring"))
+            addRingRecipe("emerald_golden_ring", createEmeraldGoldenRing(1), edbC, egbC, Material.EMERALD_BLOCK);
+
+        // Sapphire
+        if (isCraftingEnabled("sapphire_silver_ring"))
+            addRingRecipe("sapphire_silver_ring", createSapphireSilverRing(1), edbC, eibC, Material.LAPIS_BLOCK);
+        if (isCraftingEnabled("sapphire_golden_ring"))
+            addRingRecipe("sapphire_golden_ring", createSapphireGoldenRing(1), edbC, egbC, Material.LAPIS_BLOCK);
+
+        // Quartz
+        if (isCraftingEnabled("quartz_silver_ring"))
+            addRingRecipe("quartz_silver_ring", createQuartzSilverRing(1), edbC, eibC, Material.QUARTZ_BLOCK);
+        if (isCraftingEnabled("quartz_golden_ring"))
+            addRingRecipe("quartz_golden_ring", createQuartzGoldenRing(1), edbC, egbC, Material.QUARTZ_BLOCK);
+
+        // Amber
+        if (isCraftingEnabled("amber_silver_ring"))
+            addRingRecipe("amber_silver_ring", createAmberSilverRing(1), edbC, eibC, Material.RESIN_BLOCK);
+        if (isCraftingEnabled("amber_golden_ring"))
+            addRingRecipe("amber_golden_ring", createAmberGoldenRing(1), edbC, egbC, Material.RESIN_BLOCK);
 
         getLogger().info("Registered " + registeredRecipeKeys.size() + " Power Rings recipe(s).");
     }
@@ -372,6 +433,15 @@ public final class PowerRings extends JavaPlugin {
         sr.setIngredient('D', cornerChoice);
         sr.setIngredient('S', sideChoice);
         sr.setIngredient('C', centerMat);
+        getServer().addRecipe(sr);
+        registeredRecipeKeys.add(nk);
+    }
+
+    /** Helper: Shapeless recipe with any number of ingredient choices. */
+    private void addShapelessRecipe(String key, ItemStack result, RecipeChoice... ingredients) {
+        NamespacedKey    nk = new NamespacedKey(this, key);
+        ShapelessRecipe  sr = new ShapelessRecipe(nk, result);
+        for (RecipeChoice choice : ingredients) sr.addIngredient(choice);
         getServer().addRecipe(sr);
         registeredRecipeKeys.add(nk);
     }

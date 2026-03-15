@@ -250,6 +250,19 @@ public class RingEffects implements Listener {
     /** Prevents rings/ingredients from being used as crafting table ingredients. */
     @EventHandler
     public void onPrepareItemCraft(PrepareItemCraftEvent event) {
+        org.bukkit.inventory.Recipe recipe = event.getRecipe();
+        if (recipe instanceof Keyed keyed) {
+            if (keyed.getKey().getNamespace().equalsIgnoreCase(plugin.getName())) {
+                return;
+            }
+        }
+
+        // Fallback for custom items not registered via standard Keyed recipes (if any)
+        ItemStack result = event.getInventory().getResult();
+        if (result != null && plugin.getRingTypeKey(result) != null) {
+            return;
+        }
+
         for (ItemStack item : event.getInventory().getMatrix()) {
             if (item != null && plugin.getRingTypeKey(item) != null) {
                 event.getInventory().setResult(new ItemStack(Material.AIR));

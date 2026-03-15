@@ -50,14 +50,14 @@ All rings share the same grid structure — only the **center item** and **side 
 
 | Ring Family | Center Item (Silver) | Center Item (Golden) |
 |---|---|---|
-| Ruby | `Emerald Block` | `Golden Apple` |
-| Diamond | *(recipe TBD)* | *(recipe TBD)* |
-| Amethyst | *(recipe TBD)* | *(recipe TBD)* |
-| Onyx | *(recipe TBD)* | *(recipe TBD)* |
-| Emerald | *(recipe TBD)* | *(recipe TBD)* |
-| Sapphire | *(recipe TBD)* | *(recipe TBD)* |
-| Quartz | *(recipe TBD)* | *(recipe TBD)* |
-| Amber | *(recipe TBD)* | *(recipe TBD)* |
+| Ruby | `Redstone Block` | `Redstone Block` |
+| Diamond | `Diamond Block` | `Diamond Block` |
+| Amethyst | `Amethyst Block` | `Amethyst Block` |
+| Onyx | `Coal Block` | `Coal Block` |
+| Emerald | `Emerald Block` | `Emerald Block` |
+| Sapphire | `Lapis Block` | `Lapis Block` |
+| Quartz | `Quartz Block` | `Quartz Block` |
+| Amber | `Resin Block` | `Resin Block` |
 
 > Rings without a crafting recipe can be obtained with `/pg give <player> <ring_id>` (requires `poweredgems.admin`).
 

@@ -63,3 +63,8 @@ ingredients:
     crafting: true
   enchanted_gold_block:
     crafting: true
+
+# Recipe Discovery
+# true: players automatically "unlock" all ring recipes upon joining. 
+# This makes them searchable in JEI/JER and the vanilla recipe book.
+auto-discover-recipes: true
